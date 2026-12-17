@@ -24,7 +24,7 @@ namespace Constants {
 
     /**
      * @brief ANSI escape codes.
-     * @see <a href="https://en.wikipedia.org/wiki/ANSI_escape_code#Control_Sequence_Introducer_commands">ANSI escape code</a>
+     * @see <a href="https://man7.org/linux/man-pages/man4/console_codes.4.html">ANSI escape code</a>
      */
     namespace ANSIEscapes {
         GLOBAL_STRING Reset = "\033[0m";
@@ -33,8 +33,6 @@ namespace Constants {
         GLOBAL_STRING ColorGreen = "\033[32m";
         GLOBAL_STRING ColorYellow = "\033[33m";
         GLOBAL_STRING ColorBlue = "\033[34m";
-        GLOBAL_STRING ColorMagenta = "\033[35m";
-        GLOBAL_STRING ColorCyan = "\033[36m";
         GLOBAL_STRING ColorLightGray = "\033[37m";
 
         GLOBAL_STRING CleanScreen = "\033[H\033[J";
@@ -52,14 +50,12 @@ namespace Constants {
 
     enum class Menu {
         None,
-        Option,
         Insert,
         List,
         Detail,
     };
 
     GLOBAL_ARRAY MenuText = {
-        "Option",
         "Insert",
         "List",
         "Detail",

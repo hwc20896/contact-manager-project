@@ -2,6 +2,7 @@
 
 #include "contact-manager.hpp"
 #include "terminal.hpp"
+#include "common/logger.hpp"
 
 #include "utils/dialogs.hpp"
 #include "utils/macros.hpp"
@@ -37,7 +38,7 @@ END_NAMESPACE
 
 BEGIN_NAMESPACE(Pages)
 
-void InsertPage::render(Terminal& terminal) {
+void InsertPage::render(const ContactManager&, Terminal& terminal) {
     terminal.println(Title.data());
 
     for (const auto& [idx, field] : Fields | std::views::enumerate) {
@@ -58,20 +59,20 @@ void InsertPage::render(Terminal& terminal) {
             );
         }
         if (selected) {
-            terminal.println(std::format(FieldSelected, Fields[idx], val));
+            terminal.println(FieldSelected, Fields[idx], val);
         }
         else {
-            terminal.println(std::format(FieldUnselected, Fields[idx], val));
+            terminal.println(FieldUnselected, Fields[idx], val);
         }
     }
 
-    terminal.println(std::format(ConfirmBar,
+    terminal.println(ConfirmBar,
         (pointerPos_ == 7 ? SaveSelected : SaveUnselected),
         (pointerPos_ == 8 ? CancelSelected : CancelUnselected)
-    ));
+    );
 
     if (!message_.empty()) {
-        terminal.println(std::format("\n{}\n", message_));
+        terminal.println("\n{}\n", message_);
     }
 }
 
@@ -127,6 +128,12 @@ std::optional<NavRequest> InsertPage::handleInput(const Key& key, ContactManager
         case Key::Enter: {
             return handleSelection(contactManager, terminal);
         }
+        case Key::Escape: {
+            //  Cancel insertion and go back to the list.
+            draftContact_ = Contact{};
+            Logger::instance().log(LogLevel::INFO, "Insert cancelled.");
+            return NavRequest{Constants::Menu::List, "Insert cancelled.", Constants::ANSIEscapes::ColorYellow};
+        }
         default:
             break;
     }
@@ -141,8 +148,8 @@ std::optional<NavRequest> InsertPage::handleSelection(ContactManager& contactMan
         //  Commit Insertion
         if (const auto result = contactManager.addContact(draftContact_)) {
             draftContact_ = {};
-            terminal.info("Insert successful.");
-            return NavRequest{Constants::Menu::Option, "Insert successful.\n", Constants::ANSIEscapes::ColorGreen};
+            Logger::instance().log(LogLevel::INFO, "Insert successful.");
+            return NavRequest{Constants::Menu::List, "Insert successful.", Constants::ANSIEscapes::ColorGreen};
         }
         else {
             const auto [displayMessage, errorMessage] = getErrorMessage(result.error());
@@ -152,14 +159,14 @@ std::optional<NavRequest> InsertPage::handleSelection(ContactManager& contactMan
                 displayMessage,
                 Constants::ANSIEscapes::Reset
             );
-            terminal.error(std::format("Insert failed. Reason: {}", errorMessage));
+            Logger::instance().log(LogLevel::ERROR,  "Insert failed. Reason: {}", errorMessage);
         }
     }
     else if (pointerPos_ == 8) {
         //  Cancel Insertion
         draftContact_ = Contact{};
-        terminal.info("Insertion cancelled.");
-        return NavRequest{Constants::Menu::Option, "Insert Cancelled.\n", Constants::ANSIEscapes::ColorYellow};
+        Logger::instance().log(LogLevel::INFO, "Insertion cancelled.");
+        return NavRequest{Constants::Menu::List, "Insert cancelled.", Constants::ANSIEscapes::ColorYellow};
     }
     else {
         editField(terminal);
@@ -184,14 +191,15 @@ std::tuple<std::string_view, std::string_view> InsertPage::getErrorMessage(const
 void InsertPage::editField(Terminal& terminal) {
     std::string& field = draftContact_.*FieldAccessors[pointerPos_-1];
 
-    if (const std::string updated = terminal.readLine(selectedRow_, Fields[pointerPos_], field);
-        !updated.empty()
-    ) {
-        field = updated;
+    if (const auto updated = terminal.readLine(selectedRow_, Fields[pointerPos_], field)) {
+        if (!updated->empty()) {
+            field = *updated;
+        }
+        else if (pointerPos_ == 4 || pointerPos_ == 5 || pointerPos_ == 6) {
+            field = "";
+        }
     }
-    else if (pointerPos_ == 4 || pointerPos_ == 5 || pointerPos_ == 6) {
-        field = "";
-    }
+    //  Cancelled (Esc / Ctrl+C): leave the field untouched.
 
     if (pointerPos_ < 6) {
         pointerPos_++;

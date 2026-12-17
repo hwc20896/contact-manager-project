@@ -1,0 +1,16 @@
+graph TD
+    entry("Entry"):::events
+    quit("Quit"):::events
+    list(("List Page")):::pages
+    detail(("Detail Page")):::pages
+    insert(("Insert Page")):::pages
+
+    entry --> list
+    list -->|OnContactSelect| detail
+    detail --> |delete / return| list
+    list --> |Insert New| insert
+    insert --> |save / return| list
+    list --> |OnQuit| quit
+
+    classDef pages fill:#ffa000,stroke:#000,stroke-width:1px
+    classDef events fill:#fff,stroke:#000,stroke-width:1px

@@ -11,7 +11,7 @@ class InsertPage final : public IPage {
     public:
         ~InsertPage() override = default;
 
-        void render(Terminal& terminal) override;
+        void render(const ContactManager& contactManager, Terminal& terminal) override;
         std::optional<NavRequest> handleInput(const Key& key, ContactManager& contactManager, Terminal& terminal) override;
         void onEnter(std::string_view message, std::string_view color) override;
 

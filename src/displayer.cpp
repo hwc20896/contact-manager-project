@@ -1,26 +1,25 @@
 #include "displayer.hpp"
 
 #include "contact-manager.hpp"
+#include "common/logger.hpp"
 
-#include "pages/option.hpp"
 #include "pages/insert.hpp"
+#include "pages/list.hpp"
 
 Displayer::Displayer(const fs::path& csvPath)
-    : csvPath_(csvPath), currentPage_(nullptr), contactManager_(std::make_unique<ContactManager>(csvPath))
+    : csvPath_(csvPath), currentPage_(nullptr), contactManager_(std::make_unique<ContactManager>(csvPath, terminal_))
 {}
 
 Displayer::~Displayer() = default;
 
 void Displayer::run() {
-    this->navigateTo(Constants::Menu::Option);
+    this->navigateTo(Constants::Menu::List);
 
     while (true) {
         terminal_.clearAll();
-        currentPage_->render(terminal_);
+        currentPage_->render(*contactManager_, terminal_);
 
-        if (!terminal_.waitForKey()) {
-            break;
-        }
+        terminal_.waitForKey();
 
         const Key keyPress = terminal_.readKey();
         const auto nav = currentPage_->handleInput(keyPress, *contactManager_, terminal_);
@@ -29,7 +28,7 @@ void Displayer::run() {
         if (!nav) continue;
         //  The user decides to exit
         if (!nav->target) {
-            terminal_.info("Quitting...");
+            Logger::instance().log(LogLevel::INFO,"Quitting...");
             break;
         }
         this->navigateTo(nav->target.value(), nav->message, nav->color);
@@ -39,20 +38,19 @@ void Displayer::run() {
 void Displayer::navigateTo(const Constants::Menu menu, const std::string_view message, const std::string_view color) {
     currentMenu_ = menu;
     switch (menu) {
-        case Constants::Menu::Option: {
-            terminal_.info("Navigating to Option...");
-            currentPage_ = std::make_unique<Pages::OptionPage>();
-            currentPage_->onEnter(message, color);
+        case Constants::Menu::Insert: {
+            Logger::instance().log(LogLevel::INFO, "Navigating to Insert...");
+            currentPage_ = std::make_unique<Pages::InsertPage>();
             break;
         }
-        case Constants::Menu::Insert: {
-            terminal_.info("Navigating to Insert...");
-            currentPage_ = std::make_unique<Pages::InsertPage>();
-            currentPage_->onEnter(message, color);
+        case Constants::Menu::List: {
+            Logger::instance().log(LogLevel::INFO, "Navigating to List...");
+            currentPage_ = std::make_unique<Pages::ListPage>();
             break;
         }
         default:
-            break;
+            return;
     }
+    currentPage_->onEnter(message, color);
 }
 

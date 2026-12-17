@@ -8,5 +8,8 @@
 enum class Key {
     Up, Down, Left, Right,
     Enter, Escape,
+    PageUp, PageDown,
+    Home, End,
+    Plus,
     Unknown
 };

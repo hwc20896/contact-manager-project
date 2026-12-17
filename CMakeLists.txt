@@ -13,11 +13,15 @@ add_executable(
         src/common/contact.cpp
         src/terminal.cpp
 
-        src/pages/option.cpp
         src/pages/insert.cpp
+        src/pages/list.cpp
 )
 
-#  有一个警告都会使构建失败
+if(${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+    target_compile_definitions(${PROJECT_NAME} PRIVATE DEBUG_MODE)
+endif()
+
+#  One error makes this whole thing fail
 target_compile_options(
     ${PROJECT_NAME} PRIVATE
         -Wall -Wextra -Werror

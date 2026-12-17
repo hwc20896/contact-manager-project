@@ -14,6 +14,8 @@
 using ResultType = std::expected<void, ContactError>;
 namespace fs = std::filesystem;
 
+class Terminal;
+
 /**
  * @class ContactManager <contact-manager.hpp>
  * @details This class is responsible for managing the contacts.
@@ -26,8 +28,9 @@ class ContactManager final {
         /**
          * @brief Constructs a new Contact Manager object.
          * @param filePath The path to the database file.
+         * @param terminal The terminal used to prompt about a leftover recovery snapshot.
          */
-        explicit ContactManager(const fs::path& filePath);
+        explicit ContactManager(const fs::path& filePath, Terminal& terminal);
         ~ContactManager();
 
         ContactManager(const ContactManager&) = delete;
@@ -75,7 +78,7 @@ class ContactManager final {
          * @code{sql}
          * SELECT * FROM contacts WHERE name LIKE ?;
          * @endcode
-         * @param prefix The prefix of the contact to get.
+         * @param prefix The prefix of the contact to get. If empty, get everything.
          * @return a list of contact.
          */
         std::vector<DisplayContact> getAllContactsStartingWith(const std::string& prefix = {}) const;
@@ -89,6 +92,16 @@ class ContactManager final {
         std::vector<DisplayContact> getAllContactsWithIDPrefixOf(int idPrefix) const;
 
         /**
+         * @brief Gets all contacts from the database that start with the given phone prefix.
+         * @code{sql}
+         * SELECT * FROM contacts WHERE phone LIKE ?;
+         * @endcode
+         * @param prefix The phone prefix of the contact to get.
+         * @return a list of contact.
+         */
+        std::vector<DisplayContact> getAllContactsPhoneStartsWith(const std::string& prefix) const;
+
+        /**
          * @brief Gets a contact, given its id.
          * @code
          * SELECT * FROM contacts WHERE id = ?;
@@ -100,7 +113,6 @@ class ContactManager final {
         std::expected<DisplayContact, ContactError> getContactVerbose(int id) const;
 
         /**
-         * @brief Returns the number of contacts in the list.
          * @return the number of contacts in the list.
          */
         std::size_t contactCount() const noexcept;
@@ -124,4 +136,8 @@ class ContactManager final {
         std::unordered_set<int> uniqueIDs;
 
         fs::path filePath, tempPath;
+        bool loading = false;
+
+        bool writeTempSnapshot() const;
+        bool promptRecovery(Terminal& terminal) const;
 };

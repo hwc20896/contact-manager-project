@@ -23,12 +23,8 @@ class Displayer final {
     private:
         void navigateTo(Constants::Menu menu, std::string_view message = {}, std::string_view color = {});
 
-        //  Should this be put here?
-        void saveCSV();
-        void saveTemporary();
-
         fs::path csvPath_;
-        Constants::Menu currentMenu_ = Constants::Menu::Option;
+        Constants::Menu currentMenu_ = Constants::Menu::List;
 
         Terminal terminal_;
         std::unique_ptr<Pages::IPage> currentPage_;

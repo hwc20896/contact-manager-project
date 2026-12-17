@@ -36,3 +36,16 @@ inline bool isValidPhone(const std::string_view phone) {
     if (phone[1] < '3' || phone[1] > '9') return false;
     return std::ranges::all_of(phone, [](const char c) -> bool { return std::isdigit(c); });
 };
+
+inline std::string makeButton(const std::string_view text, const bool isFocused, const bool isActive = true) {
+    using namespace Constants::ANSIEscapes;
+
+    std::string_view color = Reset;
+    if (!isActive) {
+        color = ColorLightGray;
+    }
+    else if (isFocused) {
+        color = ColorGreen;
+    }
+    return std::format("{}{}{}", color, text, Reset);
+}

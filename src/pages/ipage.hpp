@@ -10,10 +10,13 @@ class Terminal;
 BEGIN_NAMESPACE(Pages)
 
 ///  @brief Interface for a page in the application.
-class IPage{
+class IPage {
     public:
         virtual ~IPage() = default;
-        virtual void render(Terminal& terminal) = 0;
+        virtual void render(
+            const ContactManager& contactManager,
+            Terminal& terminal
+        ) = 0;
         virtual std::optional<NavRequest> handleInput(
             const Key& keyPress,
             ContactManager& contactManager,

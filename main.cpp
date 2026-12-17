@@ -1,8 +1,9 @@
+#include "common/logger.hpp"
+#include "displayer.hpp"
+
 #ifdef WIN32
 #include <windows.h>
 #endif
-
-#include "displayer.hpp"
 
 int main() {
     //  This is crucial, because without this,
@@ -13,5 +14,12 @@ int main() {
 #endif
 
     std::freopen("debug.log", "w", stderr);
+    Logger::instance().setLogLevel(
+#ifdef DEBUG_MODE
+        LogLevel::DEBUG
+#else
+        LogLevel::INFO
+#endif
+    );
     Displayer("contacts.csv").run();
 }

@@ -9,7 +9,6 @@
 
 #include <windows.h>
 
-#include "common/global.hpp"
 #include "utils/constants.hpp"
 
 Terminal::Terminal() {
@@ -22,9 +21,9 @@ Terminal::~Terminal() {
     std::print(Constants::ANSIEscapes::RestoreAltScreenBuffer);
 }
 
-void Terminal::println(const std::string& s) {
-    std::println("{}", s);
-    row_ += 1 + static_cast<int>(std::ranges::count(s, '\n'));
+void Terminal::write(std::string str, const bool newLine) {
+    std::print("{}{}", str, newLine? "\n": "");
+    row_ += static_cast<int>(std::ranges::count(str, '\n')) + static_cast<int>(newLine);
 }
 
 void Terminal::moveTo(int row, int col) {
@@ -33,29 +32,24 @@ void Terminal::moveTo(int row, int col) {
 }
 
 void Terminal::clearAll() {
-    std::print("\033[H\033[3J");
+    std::print("\033[H\033[J");
     row_ = 1;
 }
 
 void Terminal::setCursorVisible(const bool visible) {
-    std::print("\033[?25{}", visible ? "h" : "l");
+    visible ? std::print(Constants::ANSIEscapes::ShowCursor) : std::print(Constants::ANSIEscapes::HideCursor);
 }
 
-bool Terminal::waitForKey() {
-    while (!gShouldExit) {
-        if (kbhit()) {
-            return true;
-        }
+void Terminal::waitForKey() {
+    while (!kbhit()) {
         using namespace std::chrono_literals;
         std::this_thread::sleep_for(2ms);
     }
-    return false;
 }
 
 Key Terminal::readKey() {
     const int first = getch();
     if (first != 0x00 && first != 0xE0) {
-        //  Carriage return
         if (first == 0x1B) {
             return Key::Escape;
         }
@@ -64,14 +58,22 @@ Key Terminal::readKey() {
         if (first == 0x0D || first == 0x0A) {
             return Key::Enter;
         }
+
+        if (first == '+') {
+            return Key::Plus;
+        }
         return Key::Unknown;
     }
 
     switch (getch()) {
+        case 71: return Key::Home;
         case 72: return Key::Up;
-        case 80: return Key::Down;
+        case 73: return Key::PageUp;
         case 75: return Key::Left;
         case 77: return Key::Right;
+        case 79: return Key::End;
+        case 80: return Key::Down;
+        case 81: return Key::PageDown;
         default: return Key::Unknown;
     }
 }
@@ -109,7 +111,7 @@ std::wstring Terminal::utf8ToWide(const std::string_view s) {
     return out;
 }
 
-std::string Terminal::readLine(const int row, const std::string_view label, const std::string_view current) {
+std::optional<std::string> Terminal::readLine(const int row, const std::string_view label, const std::string_view current) {
     const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
 
     DWORD originalMode = 0;
@@ -152,44 +154,21 @@ std::string Terminal::readLine(const int row, const std::string_view label, cons
     SetConsoleMode(input, originalMode);
     setCursorVisible(false);
 
-    if (cancelled) return {};
+    if (cancelled) return std::nullopt;
     return wideToUtf8(buffer);
 }
 
-std::string Terminal::fallbackReadLine(const int row, const std::string_view label) {
+std::optional<std::string> Terminal::fallbackReadLine(const int row, const std::string_view label) {
     moveTo(row, 1);
     std::print("\033[K");
     std::print("    \033[32m{:<15} >\033[0m ", label);
 
     setCursorVisible(true);
     std::string input;
-    std::getline(std::cin, input);
+    const bool committed = static_cast<bool>(std::getline(std::cin, input));
     setCursorVisible(false);
 
+    if (!committed) return std::nullopt;
     return input;
 }
 
-std::string Terminal::getLocalTime() {
-    const auto time = std::chrono::system_clock::now();
-    return std::format("{:%Y-%m-%d %H:%M:%S}", time);
-}
-
-void Terminal::debug(std::string_view text) {
-    std::println(stderr, "{} [DEBUG]   {}", getLocalTime(), text);
-    std::fflush(stderr);
-}
-
-void Terminal::info(std::string_view text) {
-    std::println(stderr, "{} [INFO]    {}", getLocalTime(), text);
-    std::fflush(stderr);
-}
-
-void Terminal::error(std::string_view text) {
-    std::println(stderr, "{} [ERROR]   {}", getLocalTime(), text);
-    std::fflush(stderr);
-}
-
-void Terminal::warning(std::string_view text) {
-    std::println(stderr, "{} [WARNING] {}", getLocalTime(), text);
-    std::fflush(stderr);
-}
