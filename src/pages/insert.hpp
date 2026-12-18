@@ -1,3 +1,8 @@
+/**
+ * @file insert.hpp
+ * @brief Insert Page
+ */
+
 #pragma once
 
 #include "ipage.hpp"
@@ -5,27 +10,57 @@
 
 #include <tuple>
 
-BEGIN_NAMESPACE(Pages)
+namespace Pages {
+    /**
+     * @class InsertPage
+     * @brief The Insert Page
+     */
+    class InsertPage final : public IPage {
+        public:
+            ~InsertPage() override = default;
 
-class InsertPage final : public IPage {
-    public:
-        ~InsertPage() override = default;
+            /**
+             * @brief Begin editing an existing contact.
+             * @param id The ID of the contact to edit.
+             * @param contact The contact data.
+             */
+            void beginEdit(int id, const Contact& contact);
 
-        void render(const ContactManager& contactManager, Terminal& terminal) override;
-        std::optional<NavRequest> handleInput(const Key& key, ContactManager& contactManager, Terminal& terminal) override;
-        void onEnter(std::string_view message, std::string_view color) override;
+            /**
+             * @brief Render the page.
+             * @param contactManager The contact manager.
+             * @param terminal The terminal.
+             */
+            void render(const ContactManager& contactManager, Terminal& terminal) override;
 
-    private:
-        std::optional<NavRequest> handleSelection(ContactManager& contactManager, Terminal& terminal);
-        static std::tuple<std::string_view, std::string_view> getErrorMessage(ContactError error);
+            /**
+             * @brief Handle user input.
+             * @param key The key pressed by the user.
+             * @param contactManager The contact manager.
+             * @param terminal The terminal.
+             * @return `std::optional<NavRequest>` The navigation request.
+             */
+            std::optional<NavRequest> handleInput(const Key& key, ContactManager& contactManager, Terminal& terminal) override;
 
-        void editField(Terminal& terminal);
+            /**
+             * @brief Handle page enter event.
+             * @param message The message to display.
+             * @param color The color of the message.
+             */
+            void onEnter(std::string_view message, std::string_view color) override;
 
-        int pointerPos_ = 0;
-        int selectedRow_ = 0;
-        std::string message_;
+        private:
+            std::optional<NavRequest> handleSelection(ContactManager& contactManager, Terminal& terminal);
+            static std::tuple<std::string_view, std::string_view> getErrorMessage(ContactError error);
 
-        Contact draftContact_;
-};
+            NavRequest cancel();
+            void editField(Terminal& terminal);
 
-END_NAMESPACE
+            int pointerPos_ = 0;
+            int selectedRow_ = 0;
+            std::string message_;
+
+            int editingId_ = 0;  ///<  0 = insert mode; otherwise the id of the contact being edited.
+            Contact draftContact_;
+    };
+}

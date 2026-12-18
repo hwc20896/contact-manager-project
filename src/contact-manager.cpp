@@ -11,29 +11,10 @@
 #include "terminal.hpp"
 #include "common/logger.hpp"
 #include "utils/constants.hpp"
+#include "utils/dialogs.hpp"
 #include "utils/functions.hpp"
-#include "utils/text.hpp"
 
 namespace fs = std::filesystem;
-
-BEGIN_NAMESPACE()
-constexpr int RecoveryBoxWidth = 70;
-
-//  Pads `plain` to the box width; `styled` may carry ANSI colors.
-std::string boxLine(const std::string_view plain, const std::string_view styled) {
-    const int pad = std::max(0, RecoveryBoxWidth - Text::displayWidth(plain));
-    return std::format("│ {}{} │", styled, std::string(static_cast<std::size_t>(pad), ' '));
-}
-
-std::string repeat(const std::string_view unit, const int times) {
-    std::string out;
-    out.reserve(unit.size() * static_cast<std::size_t>(times));
-    for (int i = 0; i < times; ++i) {
-        out += unit;
-    }
-    return out;
-}
-END_NAMESPACE
 
 ContactManager::ContactManager(const fs::path& filePath, Terminal& terminal)
 : filePath(filePath), tempPath(fs::path(filePath).concat(".tmp")) {
@@ -139,16 +120,16 @@ bool ContactManager::promptRecovery(Terminal& terminal) const {
         );
 
         terminal.clearAll();
-        terminal.println("{}", "╭" + repeat("─", RecoveryBoxWidth + 2) + "╮");
-        terminal.println("{}", boxLine(warningLine, warningStyled));
-        terminal.println("{}", boxLine(snapshotLine, snapshotLine));
-        terminal.println("{}", boxLine("", ""));
-        terminal.println("{}", boxLine(questionLine, questionLine));
-        terminal.println("{}", boxLine("", ""));
-        terminal.println("{}", boxLine(optionsPlain, optionsStyled));
-        terminal.println("{}", boxLine("", ""));
-        terminal.println("{}", boxLine(hintLine, hintLine));
-        terminal.println("{}", "╰" + repeat("─", RecoveryBoxWidth + 2) + "╯");
+        terminal.println("{}", DialogTemplate::boxTop());
+        terminal.println("{}", DialogTemplate::boxLine(warningLine, warningStyled));
+        terminal.println("{}", DialogTemplate::boxLine(snapshotLine, snapshotLine));
+        terminal.println("{}", DialogTemplate::boxLine("", ""));
+        terminal.println("{}", DialogTemplate::boxLine(questionLine, questionLine));
+        terminal.println("{}", DialogTemplate::boxLine("", ""));
+        terminal.println("{}", DialogTemplate::boxLine(optionsPlain, optionsStyled));
+        terminal.println("{}", DialogTemplate::boxLine("", ""));
+        terminal.println("{}", DialogTemplate::boxLine(hintLine, hintLine));
+        terminal.println("{}", DialogTemplate::boxBottom());
 
         Terminal::waitForKey();
 
@@ -187,7 +168,7 @@ std::expected<void, ContactError> ContactManager::addContact(const Contact& cont
         contacts.push_back(contact);
     }
     if (!loading) {
-        writeTempSnapshot();
+        (void) writeTempSnapshot();
     }
     return {};
 }
@@ -196,9 +177,33 @@ std::expected<void, ContactError> ContactManager::deleteContact(const int id) {
     if (id <= 0 || id > static_cast<int>(contacts.size())) {
         return std::unexpected(ContactError::CONTACT_NOT_FOUND);
     }
+    uniqueNames.erase(contacts[id - 1].name);
     contacts.erase(contacts.begin() + id - 1);
     if (!loading) {
-        writeTempSnapshot();
+        (void) writeTempSnapshot();
+    }
+    return {};
+}
+
+std::expected<void, ContactError> ContactManager::updateContact(const int id, const Contact& contact) {
+    if (id <= 0 || id > static_cast<int>(contacts.size())) {
+        return std::unexpected(ContactError::CONTACT_NOT_FOUND);
+    }
+
+    if (const auto result = contact.validate(); !result) {
+        return std::unexpected(result.error());
+    }
+
+    if (contact.name != contacts[id - 1].name) {
+        if (uniqueNames.contains(contact.name)) {
+            return std::unexpected(ContactError::NAME_REPEATED);
+        }
+        uniqueNames.erase(contacts[id - 1].name);
+        uniqueNames.insert(contact.name);
+    }
+    contacts[id - 1] = contact;
+    if (!loading) {
+        (void) writeTempSnapshot();
     }
     return {};
 }
@@ -212,7 +217,7 @@ std::expected<void, ContactError> ContactManager::deleteContact(const std::strin
     uniqueNames.erase(it->name);
     contacts.erase(it);
     if (!loading) {
-        writeTempSnapshot();
+        (void) writeTempSnapshot();
     }
     return {};
 }

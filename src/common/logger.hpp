@@ -5,22 +5,43 @@
 #include <chrono>
 #include <print>
 
+/**
+ * @brief Log levels.
+ */
 enum class LogLevel {
-    DEBUG,
-    INFO,
-    WARNING,
-    ERROR
+    DEBUG,   ///< Debug messages.
+    INFO,    ///< Informational messages.
+    WARNING, ///< Warnings.
+    ERROR    ///< Errors.
 };
 
+/**
+ * @brief Logger class.
+ */
 class Logger {
     public:
+        /**
+         * @brief Get the Logger instance.
+         * @return Logger& The Logger instance.
+         */
         static Logger& instance();
+
+        /**
+         * @brief Set the log level.
+         * @param lvl The log level.
+         */
         void setLogLevel(LogLevel lvl);
 
+        /**
+         * @brief Log a message.
+         * @tparam Args The argument types.
+         * @param level The log level.
+         * @param fmt The format string.
+         * @param args The arguments.
+         */
         template <class... Args>
         void log(LogLevel level, std::format_string<Args...> fmt, Args&&... args) const;
 
-        //  No point to copy these.
         Logger(const Logger&) = delete;
         Logger& operator=(const Logger&) = delete;
 

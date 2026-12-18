@@ -1,41 +1,102 @@
+/**
+ * @file terminal.hpp
+ * @brief Terminal interface and implementation.
+ */
+
 #pragma once
 
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <print>
 #include <utility>
 #include "utils/keypress.hpp"
 
+/**
+ * @class Terminal
+ * @brief Terminal interface and implementation.
+ */
 class Terminal final {
     //  Looks more like a static class
     public:
+        /**
+         * @brief Constructs a new Terminal object.
+         * Also starts an alt screen buffer and hides the cursor.
+         */
         Terminal();
+        /**
+         * @brief Destroys the Terminal object.
+         * Restores the original screen buffer and shows the cursor.
+         */
         ~Terminal();
 
+        /**
+         * @brief Prints the formatted string to the terminal.
+         * @param fmt The format string.
+         * @param args The arguments for the format string.
+         */
         template <class... Args>
         void print(std::format_string<Args...> fmt, Args&&... args) {
             this->write(std::format(fmt, std::forward<Args>(args)...));
         }
 
+        /**
+         * @brief Prints the formatted string to the terminal and adds a newline.
+         * @param fmt The format string.
+         * @param args The arguments for the format string.
+         */
         template <class... Args>
         void println(std::format_string<Args...> fmt, Args&&... args) {
             this->write(std::format(fmt, std::forward<Args>(args)...), true);
         }
+
+        /**
+         * @brief Moves the cursor to the specified row and column.
+         * @param row The row to move the cursor to.
+         * @param col The column to move the cursor to.
+         */
         void moveTo(int row, int col);
+
+        /**
+         * @brief Clears the entire terminal screen.
+         */
         void clearAll();
+
+        /**
+         * @brief Sets the visibility of the cursor.
+         * @param visible Whether the cursor should be visible.
+         */
         void setCursorVisible(bool visible);
 
-        ///  Blocks until a key is pressed.
+        /**
+         * @brief Blocks until a key is pressed.
+         */
         static void waitForKey();
+
+        /**
+         * @brief Reads a key press from the terminal.
+         * @return The pressed key.
+         */
         [[nodiscard]] static Key readKey();
 
+        /**
+         * @brief Rings the terminal bell.
+         */
         void bell() const;
 
+        /**
+         * @brief Gets the current row of the cursor.
+         * @return The current row of the cursor.
+         */
         [[nodiscard]] int row() const noexcept { return row_; }
 
-        ///  Returns the committed text, or std::nullopt when the edit was canceled.
+        /**
+         * @brief Reads a line of text from the terminal.
+         * @param row The row to read the text at.
+         * @param label The label to display before reading the text.
+         * @param current The current text to display.
+         * @return The read text, or std::nullopt when the edit was canceled.
+         */
         std::optional<std::string> readLine(int row, std::string_view label, std::string_view current);
 
     private:

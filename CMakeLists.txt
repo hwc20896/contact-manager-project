@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 4.4)
+cmake_minimum_required(VERSION 3.20)
 project(contact_manager LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -15,6 +15,7 @@ add_executable(
 
         src/pages/insert.cpp
         src/pages/list.cpp
+        src/pages/detail.cpp
 )
 
 if(${CMAKE_BUILD_TYPE} STREQUAL "Debug")

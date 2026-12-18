@@ -1,4 +1,7 @@
-/// @file contact.hpp
+/**
+ *  @file contact.hpp
+ *  @brief Contains the definition of the Contact and DisplayContact structs.
+ */
 
 #pragma once
 
@@ -41,11 +44,22 @@ enum class ContactError : int {
  *  @endcode
  */
 struct Contact final {
+    /// The name of the contact.
     std::string name;
+
+    /// The phone number of the contact.
     std::string phone;
+
+    /// The group of the contact.
     std::string group;
+
+    /// The email of the contact.
     std::string email;
+
+    /// The address of the contact.
     std::string address;
+
+    /// The note of the contact.
     std::string note;
 
     Contact() = default;
@@ -101,13 +115,34 @@ struct Contact final {
      */
     std::expected<void, ContactError> validate() const;
 
+    /**
+     *  @brief Checks if two contacts are equal.
+     *  @return True if the contacts are equal, false otherwise.
+     */
     [[nodiscard]]
     constexpr bool operator==(const Contact&) const noexcept = default;
 
+    /**
+     *  @brief The delimiter used in the record.
+     */
     static constexpr char Delimiter = ',';
 };
 
+/**
+ *  @struct DisplayContact
+ *  @brief Represents a contact to be displayed.
+ *  @details The fields are declared as shown below:
+ *  @code{.cpp}
+ *  struct DisplayContact {
+ *      int id = 0;
+ *      Contact contact;
+ *  };
+ *  @endcode
+ */
 struct DisplayContact final {
+    /// The id of the contact.
     int id = 0;
+
+    /// The contact itself.
     Contact contact;
 };

@@ -1,26 +1,46 @@
+/**
+ * @file navigation.hpp
+ * @brief Navigation Page
+ */
+
 #pragma once
 
 #include <string_view>
 #include <optional>
 
 #include "utils/constants.hpp"
-#include "utils/macros.hpp"
 
-BEGIN_NAMESPACE(Pages)
+namespace Pages {
+    /**
+     * @struct NavRequest
+     * @brief Navigation Request
+     */
+    struct NavRequest {
+        ///  The target menu.
+        std::optional<Constants::Menu> target;
 
-struct NavRequest {
-    //  std::nullopt -> exit program
-    std::optional<Constants::Menu> target;
-    std::string_view message;
-    std::string_view color;
-    int subjectID = 0;
+        ///  The message to display.
+        std::string_view message;
 
-    explicit NavRequest(
-        const std::optional<Constants::Menu> _target,
-        const std::string_view _message = "",
-        const std::string_view _color = "",
-        const int _subjectID = 0
-    ) : target(_target), message(_message), color(_color), subjectID(_subjectID) {}
-};
+        ///  The color of the message.
+        std::string_view color;
 
-END_NAMESPACE
+        ///  The subject ID.
+        int subjectID = 0;
+
+        /**
+         * @brief Construct a new Nav Request object
+         *
+         * @param _target The target menu, `std::nullopt` to exit program.
+         * @param _message The message to display (optional).
+         * @param _color The color of the message (optional).
+         * @param _subjectID The subject ID (optional).
+         */
+        explicit NavRequest(
+            const std::optional<Constants::Menu> _target,
+            const std::string_view _message = "",
+            const std::string_view _color = "",
+            const int _subjectID = 0
+        ) : target(_target), message(_message), color(_color), subjectID(_subjectID) {}
+    };
+}
