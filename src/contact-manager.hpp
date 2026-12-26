@@ -17,30 +17,36 @@ namespace fs = std::filesystem;
 
 class Terminal;
 
-//  TODO: Upgrade this to std::expected<void, std::vector<ContactError>>
-/**
- * @brief The result type of function that can fail with a ContactError.
- */
-using ResultType = std::expected<void, ContactError>;
-
 /**
  * @class ContactManager
  * @brief This class is responsible for managing the contacts.
- * @details This class is responsible for managing the contacts. Acts as a bridge between the database and the application.
+ * @details Acts as a bridge between the CSV database and the application.
+ *  Conceptually, the database is initialized as:
+ *  @code{.sql}
+ *  CREATE TABLE IF NOT EXISTS contacts AS SELECT * FROM 'contacts.csv';
+ *  @endcode
+ *  Every mutation refreshes `tempPath`; a leftover snapshot on startup means
+ *  the previous run never reached the destructor (i.e. it did not exit normally).
  * @see Contact
  * @see ContactError
  */
 class ContactManager final {
     public:
         /**
-         * @brief Constructs a new Contact Manager object.
+         * @brief Constructs a ContactManager and loads contacts from the database file.
+         * @details If a leftover recovery snapshot exists, the user is prompted through
+         *  `terminal` to adopt or discard it before loading. Malformed records are skipped,
+         *  and a missing database file starts with an empty contact list.
          * @param filePath The path to the database file.
          * @param terminal The terminal used to prompt about a leftover recovery snapshot.
          */
         explicit ContactManager(const fs::path& filePath, Terminal& terminal);
         ~ContactManager();
 
+        /// @brief Copying is disabled: ContactManager owns the contact data file and its recovery snapshot.
         ContactManager(const ContactManager&) = delete;
+
+        /// @brief Copy assignment is disabled for the same unique-ownership reason.
         ContactManager& operator=(const ContactManager&) = delete;
 
         ///  Move-constructs a ContactManager.
@@ -57,10 +63,10 @@ class ContactManager final {
          * @endcode
          * @param contact The contact to add.
          * @param insertAt The index at which to insert the contact. Defaults to -1, which means that the contact will be inserted at the end of the list.
-         * @return a `std::expected<void, ContactError>`, where void means that the contact was added successfully.
+         * @return a `std::expected<void, std::vector<ContactError>>`, where void means that the contact was added successfully.
          * @see ContactError
          */
-        ResultType addContact(const Contact& contact, int insertAt = -1);
+        std::expected<void, std::vector<ContactError>> addContact(const Contact& contact, int insertAt = -1);
 
         /**
          * @brief Updates an existing contact, keeping its id. Acts as PUT method.
@@ -69,10 +75,10 @@ class ContactManager final {
          * @endcode
          * @param id The id of the contact to update.
          * @param contact The new value of the contact.
-         * @return a `std::expected<void, ContactError>`, where void means that the contact was updated successfully.
+         * @return a `std::expected<void, std::vector<ContactError>>`, where void means that the contact was updated successfully.
          * @see ContactError
          */
-        ResultType updateContact(int id, const Contact& contact);
+        std::expected<void, std::vector<ContactError>> updateContact(int id, const Contact& contact);
 
         /**
          * @brief Deletes a contact, given its id, from the database. Acts as DELETE method.
@@ -83,7 +89,7 @@ class ContactManager final {
          * @return a `std::expected<void, ContactError>`, where void means that the contact was deleted successfully.
          * @see ContactError
          */
-        ResultType deleteContact(int id);
+        std::expected<void, ContactError> deleteContact(int id);
 
         /**
          * @brief Deletes a contact, given its name, from the database. Acts as DELETE method.
@@ -94,7 +100,7 @@ class ContactManager final {
          * @return a `std::expected<void, ContactError>`, where void means that the contact was deleted successfully.
          * @see ContactError
          */
-        ResultType deleteContact(const std::string& name);
+        std::expected<void, ContactError> deleteContact(const std::string& name);
 
         /**
          * @brief Gets all contacts from the database that start with the given prefix.
@@ -162,6 +168,7 @@ class ContactManager final {
 
         fs::path filePath, tempPath;
         bool loading = false;
+        bool canPersist = true;
 
         bool writeTempSnapshot() const;
         bool promptRecovery(Terminal& terminal) const;

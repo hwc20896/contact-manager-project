@@ -16,73 +16,142 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+    bool isUsableSnapshot(const fs::path& snapshotPath) {
+        std::error_code ec;
+        const auto size = fs::file_size(snapshotPath, ec);
+        if (ec || size == 0) {
+            return false;
+        }
+
+        std::ifstream file(snapshotPath, std::ios::binary);
+        if (!file) {
+            return false;
+        }
+
+        bool hasRecord = false;
+        std::string record;
+        while (std::getline(file, record)) {
+            if (record.empty()) continue;
+            if (!Contact::fromRecord(record)) {
+                return false;
+            }
+            hasRecord = true;
+        }
+        return !file.bad() && hasRecord;
+    }
+}
+
 ContactManager::ContactManager(const fs::path& filePath, Terminal& terminal)
 : filePath(filePath), tempPath(fs::path(filePath).concat(".tmp")) {
-    //  CREATE TABLE IF NOT EXISTS contacts AS SELECT * FROM 'contacts.csv';
-    //  Every mutation refreshes `tempPath`; a leftover snapshot on startup means
-    //  the previous run never reached the destructor (i.e. it did not exit normally).
     fs::path sourcePath = filePath;
     if (fs::exists(tempPath)) {
-        if (promptRecovery(terminal)) {
-            Logger::instance().log(LogLevel::WARNING, "Recovering contacts from '{}'.", tempPath.string());
+        if (!isUsableSnapshot(tempPath)) {
+            Logger::instance().log(LogLevel::Warn, "Ignoring empty or corrupted recovery snapshot '{}'.", tempPath.string());
+            std::error_code ec;
+            fs::remove(tempPath, ec);
+            if (ec) {
+                Logger::instance().log(LogLevel::Warn, "Failed to remove unusable snapshot '{}': {}", tempPath.string(), ec.message());
+            }
+        }
+        else if (promptRecovery(terminal)) {
+            Logger::instance().log(LogLevel::Warn, "Recovering contacts from '{}'.", tempPath.string());
             sourcePath = tempPath;
         }
         else {
             std::error_code ec;
             fs::remove(tempPath, ec);
             if (ec) {
-                Logger::instance().log(LogLevel::WARNING, "Failed to discard '{}': {}", tempPath.string(), ec.message());
+                Logger::instance().log(LogLevel::Warn, "Failed to discard '{}': {}", tempPath.string(), ec.message());
             }
             else {
-                Logger::instance().log(LogLevel::WARNING, "Discarded recovery snapshot '{}'.", tempPath.string());
+                Logger::instance().log(LogLevel::Warn, "Discarded recovery snapshot '{}'.", tempPath.string());
             }
         }
     }
 
     if (!fs::exists(sourcePath)) {
-        Logger::instance().log(LogLevel::WARNING, "'{}' does not exist. Creating a new one.", filePath.string());
+        Logger::instance().log(LogLevel::Warn, "'{}' does not exist. Creating a new one.", filePath.string());
         return;
     }
 
     loading = true;
-    std::ifstream file(sourcePath);
+    std::ifstream file(sourcePath, std::ios::binary);
+    if (!file) {
+        loading = false;
+        canPersist = false;
+        Logger::instance().log(LogLevel::Error,
+            "Unable to open '{}'. Saving is disabled to protect the database.", sourcePath.string());
+        return;
+    }
+
+    std::size_t nonEmptyRecords = 0;
+    std::size_t loadedRecords = 0;
     std::string record;
 
     while (std::getline(file, record)) {
         if (record.empty()) continue;
+        ++nonEmptyRecords;
 
         auto parsed = Contact::fromRecord(record);
         if (!parsed) {
-            Logger::instance().log(LogLevel::WARNING, "Skipping malformed record: {}, error code: {}", record, std::to_underlying(parsed.error()));
+            Logger::instance().log(LogLevel::Warn, "Skipping malformed record: '{}', error code: {}", record, std::to_underlying(parsed.error()));
             continue;
         }
         if (auto added = addContact(parsed.value()); !added) {
-            Logger::instance().log(LogLevel::ERROR, "Invalid contact: {}", record);
+            Logger::instance().log(LogLevel::Error, "Invalid contact: {}", record);
+            continue;
         }
+        ++loadedRecords;
     }
     loading = false;
+
+    if (file.bad()) {
+        contacts.clear();
+        uniqueNames.clear();
+        canPersist = false;
+        Logger::instance().log(LogLevel::Error,
+            "Read error while loading '{}'. Saving is disabled.", sourcePath.string());
+        return;
+    }
+
+    if (nonEmptyRecords > 0 && loadedRecords == 0) {
+        canPersist = false;
+        Logger::instance().log(LogLevel::Error,
+            "'{}' contains no valid record. Saving is disabled to avoid overwriting it.", sourcePath.string());
+    }
 }
 
 ContactManager::~ContactManager() {
-    Logger::instance().log(LogLevel::INFO, "Saving contacts to {}", filePath.string());
+    if (!canPersist) {
+        Logger::instance().log(LogLevel::Warn, "Skipping save because the database could not be loaded safely.");
+        return;
+    }
+
+    Logger::instance().log(LogLevel::Info, "Saving contacts to {}", filePath.string());
 
     //  Commit the final snapshot: the rename updates the CSV and removes the temp file.
     if (!writeTempSnapshot()) {
-        Logger::instance().log(LogLevel::ERROR, "Save failed: unable to write the recovery snapshot.");
+        Logger::instance().log(LogLevel::Error, "Save failed: unable to write the recovery snapshot.");
         return;
     }
 
     std::error_code ec;
     fs::rename(tempPath, filePath, ec);
     if (ec) {
-        Logger::instance().log(LogLevel::ERROR, "Save failed: {}", ec.message());
+        Logger::instance().log(LogLevel::Error, "Save failed: {}", ec.message());
     }
 }
 
 bool ContactManager::writeTempSnapshot() const {
-    std::ofstream file(tempPath, std::ios::trunc);
+    if (!canPersist) {
+        return false;
+    }
+
+    const fs::path stagingPath = fs::path(tempPath).concat(".new");
+    std::ofstream file(stagingPath, std::ios::trunc | std::ios::binary);
     if (!file) {
-        Logger::instance().log(LogLevel::ERROR, "Unable to open '{}' for writing.", tempPath.string());
+        Logger::instance().log(LogLevel::Error, "Unable to open '{}' for writing.", stagingPath.string());
         return false;
     }
 
@@ -90,9 +159,21 @@ bool ContactManager::writeTempSnapshot() const {
         file << contact << '\n';
     }
     file.flush();
+    file.close();
 
     if (!file) {
-        Logger::instance().log(LogLevel::ERROR, "Failed while writing '{}'.", tempPath.string());
+        Logger::instance().log(LogLevel::Error, "Failed while writing '{}'.", stagingPath.string());
+        std::error_code ec;
+        fs::remove(stagingPath, ec);
+        return false;
+    }
+
+    std::error_code ec;
+    fs::rename(stagingPath, tempPath, ec);
+    if (ec) {
+        Logger::instance().log(LogLevel::Error, "Failed to replace snapshot: {}", ec.message());
+        std::error_code cleanup;
+        fs::remove(stagingPath, cleanup);
         return false;
     }
     return true;
@@ -114,26 +195,24 @@ bool ContactManager::promptRecovery(Terminal& terminal) const {
         const auto adoptPlain = adopt ? "[ Adopt ]" : "  Adopt  ";
         const auto discardPlain = adopt ? "  Discard  " : "[ Discard ]";
         const auto optionsPlain = std::format("{}      {}", adoptPlain, discardPlain);
-        const auto optionsStyled = std::format("{}{}{}      {}{}{}",
-            adopt ? ColorGreen : "", adoptPlain, adopt ? Reset : "",
-            adopt ? "" : ColorGreen, discardPlain, adopt ? "" : Reset
+        const auto optionsStyled = std::format("{}      {}",
+            adopt? "<32>[</> Adopt <32>]</>" : "  Adopt  ",
+            adopt? "  Discard  " : "<31>[</> Discard <31>]</>"
         );
 
         terminal.clearAll();
-        terminal.println("{}", DialogTemplate::boxTop());
-        terminal.println("{}", DialogTemplate::boxLine(warningLine, warningStyled));
-        terminal.println("{}", DialogTemplate::boxLine(snapshotLine, snapshotLine));
-        terminal.println("{}", DialogTemplate::boxLine("", ""));
-        terminal.println("{}", DialogTemplate::boxLine(questionLine, questionLine));
-        terminal.println("{}", DialogTemplate::boxLine("", ""));
-        terminal.println("{}", DialogTemplate::boxLine(optionsPlain, optionsStyled));
-        terminal.println("{}", DialogTemplate::boxLine("", ""));
-        terminal.println("{}", DialogTemplate::boxLine(hintLine, hintLine));
-        terminal.println("{}", DialogTemplate::boxBottom());
+        terminal.println(DialogTemplate::boxTop());
+        terminal.println(DialogTemplate::boxLine(warningLine, warningStyled));
+        terminal.println(DialogTemplate::boxLine(snapshotLine, snapshotLine));
+        terminal.println(DialogTemplate::boxLine("", ""));
+        terminal.println(DialogTemplate::boxLine(questionLine, questionLine));
+        terminal.println(DialogTemplate::boxLine("", ""));
+        terminal.println(DialogTemplate::boxLine(optionsPlain, optionsStyled));
+        terminal.println(DialogTemplate::boxLine("", ""));
+        terminal.println(DialogTemplate::boxLine(hintLine, hintLine));
+        terminal.println(DialogTemplate::boxBottom());
 
-        Terminal::waitForKey();
-
-        switch (Terminal::readKey()) {
+        switch (Terminal::waitForKey()) {
             case Key::Left:
             case Key::Right:
                 adopt = !adopt;
@@ -148,62 +227,99 @@ bool ContactManager::promptRecovery(Terminal& terminal) const {
     }
 }
 
-std::expected<void, ContactError> ContactManager::addContact(const Contact& contact, const int insertAt) {
+std::expected<void, std::vector<ContactError>> ContactManager::addContact(const Contact& contact, const int insertAt) {
+    std::vector<ContactError> errors;
+
     if (contacts.size() >= Constants::ValidContactSize) {
-        return std::unexpected(ContactError::CONTACT_FULL);
+        errors.push_back(ContactError::ContactFull);
     }
 
     if (const auto result = contact.validate(); !result) {
-        return std::unexpected(result.error());
+        const auto& validationErrors = result.error();
+        errors.insert(errors.end(), validationErrors.begin(), validationErrors.end());
     }
 
     if (uniqueNames.contains(contact.name)) {
-        return std::unexpected(ContactError::NAME_REPEATED);
+        errors.push_back(ContactError::NameRepeated);
+    }
+
+    if (!errors.empty()) {
+        return std::unexpected(errors);
     }
 
     uniqueNames.insert(contact.name);
-    if (insertAt > 0 && insertAt <= static_cast<int>(contacts.size())) {
+    const bool insertedAtPosition = insertAt > 0 && insertAt <= static_cast<int>(contacts.size());
+    if (insertedAtPosition) {
         contacts.insert(contacts.begin() + insertAt - 1, contact);
-    } else {
+    }
+    else {
         contacts.push_back(contact);
     }
-    if (!loading) {
-        (void) writeTempSnapshot();
+
+    if (!loading && !writeTempSnapshot()) {
+        if (insertedAtPosition) {
+            contacts.erase(contacts.begin() + insertAt - 1);
+        }
+        else {
+            contacts.pop_back();
+        }
+        uniqueNames.erase(contact.name);
+        return std::unexpected(std::vector<ContactError>{ContactError::PersistenceFailed});
     }
+
     return {};
 }
 
 std::expected<void, ContactError> ContactManager::deleteContact(const int id) {
     if (id <= 0 || id > static_cast<int>(contacts.size())) {
-        return std::unexpected(ContactError::CONTACT_NOT_FOUND);
+        return std::unexpected(ContactError::ContactNotFound);
     }
-    uniqueNames.erase(contacts[id - 1].name);
-    contacts.erase(contacts.begin() + id - 1);
-    if (!loading) {
-        (void) writeTempSnapshot();
+
+    const int index = id - 1;
+    const Contact removed = contacts[index];
+    contacts.erase(contacts.begin() + index);
+
+    if (!loading && !writeTempSnapshot()) {
+        contacts.insert(contacts.begin() + index, removed);
+        return std::unexpected(ContactError::PersistenceFailed);
     }
+    uniqueNames.erase(removed.name);
     return {};
 }
 
-std::expected<void, ContactError> ContactManager::updateContact(const int id, const Contact& contact) {
-    if (id <= 0 || id > static_cast<int>(contacts.size())) {
-        return std::unexpected(ContactError::CONTACT_NOT_FOUND);
+std::expected<void, std::vector<ContactError>> ContactManager::updateContact(const int id, const Contact& contact) {
+    std::vector<ContactError> errors;
+    const bool validId = id > 0 && id <= static_cast<int>(contacts.size());
+
+    if (!validId) {
+        errors.push_back(ContactError::ContactNotFound);
     }
 
     if (const auto result = contact.validate(); !result) {
-        return std::unexpected(result.error());
+        const auto& validationErrors = result.error();
+        errors.insert(errors.end(), validationErrors.begin(), validationErrors.end());
     }
 
-    if (contact.name != contacts[id - 1].name) {
-        if (uniqueNames.contains(contact.name)) {
-            return std::unexpected(ContactError::NAME_REPEATED);
-        }
-        uniqueNames.erase(contacts[id - 1].name);
-        uniqueNames.insert(contact.name);
+    const bool nameChanged = validId && contact.name != contacts[id - 1].name;
+    if (nameChanged && uniqueNames.contains(contact.name)) {
+        errors.push_back(ContactError::NameRepeated);
     }
+
+    if (!errors.empty()) {
+        return std::unexpected(errors);
+    }
+
+    const Contact previous = contacts[id - 1];
     contacts[id - 1] = contact;
-    if (!loading) {
-        (void) writeTempSnapshot();
+
+    if (!loading && !writeTempSnapshot()) {
+        contacts[id - 1] = previous;
+        return std::unexpected(std::vector<ContactError>{ContactError::PersistenceFailed});
+    }
+
+    if (nameChanged) {
+        uniqueNames.erase(previous.name);
+        uniqueNames.insert(contact.name);
     }
     return {};
 }
@@ -212,13 +328,18 @@ std::expected<void, ContactError> ContactManager::deleteContact(const std::strin
     const auto it = std::ranges::find(contacts, name, &Contact::name);
 
     if (it == contacts.end()) {
-        return std::unexpected(ContactError::CONTACT_NOT_FOUND);
+        return std::unexpected(ContactError::ContactNotFound);
     }
-    uniqueNames.erase(it->name);
+
+    const auto index = it - contacts.begin();
+    const Contact removed = *it;
     contacts.erase(it);
-    if (!loading) {
-        (void) writeTempSnapshot();
+
+    if (!loading && !writeTempSnapshot()) {
+        contacts.insert(contacts.begin() + index, removed);
+        return std::unexpected(ContactError::PersistenceFailed);
     }
+    uniqueNames.erase(removed.name);
     return {};
 }
 
@@ -236,7 +357,7 @@ bool ContactManager::isContactListFull() const noexcept {
 
 std::expected<DisplayContact, ContactError> ContactManager::getContactVerbose(const int id) const {
     if (id <= 0 || id > static_cast<int>(contacts.size())) {
-        return std::unexpected(ContactError::CONTACT_NOT_FOUND);
+        return std::unexpected(ContactError::ContactNotFound);
     }
     return DisplayContact{.id = id, .contact = contacts[id-1]};
 }
@@ -245,7 +366,7 @@ std::vector<DisplayContact> ContactManager::getAllContactsStartingWith(const std
     //  std::ranges::views chaining with std::views::enumerate is extremely complicated,
     //  so we use a simple loop for better readability.
     std::vector<DisplayContact> result;
-    for (int i = 0; i < std::ssize(contacts); ++i) {
+    for (int i = 0; i < std::ssize(contacts); i++) {
         if (contacts[i].name.starts_with(prefix)) {
             result.emplace_back(i + 1, contacts[i]);
         }
@@ -257,7 +378,7 @@ std::vector<DisplayContact> ContactManager::getAllContactsWithIDPrefixOf(const i
     std::vector<DisplayContact> result;
     const std::string prefixStr = std::to_string(idPrefix);
 
-    for (int i = 0; i < std::ssize(contacts); ++i) {
+    for (int i = 0; i < std::ssize(contacts); i++) {
         if (std::to_string(i + 1).rfind(prefixStr, 0) == 0) {
             result.emplace_back(i + 1, contacts[i]);
         }
@@ -268,7 +389,7 @@ std::vector<DisplayContact> ContactManager::getAllContactsWithIDPrefixOf(const i
 
 std::vector<DisplayContact> ContactManager::getAllContactsPhoneStartsWith(const std::string& prefix) const {
     std::vector<DisplayContact> result;
-    for (int i = 0; i < std::ssize(contacts); ++i) {
+    for (int i = 0; i < std::ssize(contacts); i++) {
         if (contacts[i].phone.starts_with(prefix)) {
             result.emplace_back(i + 1, contacts[i]);
         }

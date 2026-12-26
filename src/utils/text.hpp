@@ -112,4 +112,125 @@ namespace Text {
         }
         return out;
     }
+
+    /**
+     * @brief Removes C0 and DEL control characters from a string.
+     * @param s The string to sanitize.
+     * @return std::string The string without control characters.
+     */
+    inline std::string stripControl(const std::string_view s) {
+        std::string out;
+        out.reserve(s.size());
+        for (const char ch : s) {
+            const auto byte = static_cast<unsigned char>(ch);
+            if (byte >= 0x20 && byte != 0x7F) out.push_back(ch);
+        }
+        return out;
+    }
+
+    /**
+     * @brief Escapes SGR markup so a literal string cannot open or close styles.
+     * @details Doubles every '<'; the terminal renderer converts each doubled '<'
+     * back into a single literal '<'.
+     * @param s The string to escape.
+     * @return std::string The escaped string.
+     */
+    inline std::string escapeMarkup(const std::string_view s) {
+        std::string out;
+        out.reserve(s.size());
+        for (const char ch : s) {
+            if (ch == '<') out.push_back('<');
+            out.push_back(ch);
+        }
+        return out;
+    }
+
+    /**
+     * @brief Prepares untrusted text for terminal display.
+     * @param s The untrusted text.
+     * @return std::string The text with control characters removed and SGR markup escaped.
+     */
+    inline std::string sanitizeForDisplay(const std::string_view s) {
+        return escapeMarkup(stripControl(s));
+    }
+
+    /**
+     * @brief Calculates the visible display width of a string containing SGR styles.
+     * @details Skips ANSI SGR CSI sequences and SGR markup tags when measuring.
+     * @param s The string to measure.
+     * @return int The visible width in columns.
+     */
+    inline int styledDisplayWidth(const std::string_view s) {
+        int total = 0;
+        for (std::size_t i = 0; i < s.size();) {
+            if (s[i] == '\x1b' && i + 1 < s.size() && s[i + 1] == '[') {
+                std::size_t j = i + 2;
+                while (j < s.size()) {
+                    const auto ch = static_cast<unsigned char>(s[j]);
+                    if (ch >= 0x40 && ch <= 0x7E) break;
+                    ++j;
+                }
+                if (j < s.size()) {
+                    i = j + 1;
+                    continue;
+                }
+            }
+
+            if (s[i] == '<' && i + 1 < s.size() && s[i + 1] == '<') {
+                total += charWidth('<');
+                i += 2;
+                continue;
+            }
+
+            if (s[i] == '<') {
+                const std::size_t close = s.find('>', i + 1);
+                if (close != std::string_view::npos) {
+                    const std::string_view tag = s.substr(i + 1, close - i - 1);
+                    bool isTag = tag == "/";
+                    if (!isTag && !tag.empty()) {
+                        isTag = true;
+                        bool hasDigit = false;
+                        for (const char ch : tag) {
+                            if (ch >= '0' && ch <= '9') {
+                                hasDigit = true;
+                            }
+                            else if (ch == ';') {
+                                if (!hasDigit) {
+                                    isTag = false;
+                                    break;
+                                }
+                                hasDigit = false;
+                            }
+                            else {
+                                isTag = false;
+                                break;
+                            }
+                        }
+                        if (!hasDigit) isTag = false;
+                    }
+                    if (isTag) {
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+
+            total += charWidth(decodeUtf8(s, i));
+        }
+        return total;
+    }
+
+    /**
+     * @brief Pads a possibly styled string to a given number of visible columns.
+     * @param s The string to pad.
+     * @param columns The total number of visible columns.
+     * @return std::string The padded string.
+     */
+    inline std::string padRightStyled(const std::string_view s, const int columns) {
+        std::string out(s);
+        if (const int spill = columns - styledDisplayWidth(out); spill > 0) {
+            out.append(static_cast<std::size_t>(spill), ' ');
+        }
+        return out;
+    }
 }

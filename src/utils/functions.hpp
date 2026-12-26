@@ -28,7 +28,7 @@ inline std::string_view trim(const std::string_view text) {
  * @param line The record to split.
  * @return A vector of fields.
  */
-inline std::vector<std::string> splitRecord(const std::string_view line) {
+constexpr std::vector<std::string> splitRecord(const std::string_view line) {
     std::vector<std::string> fields;
     std::size_t begin = 0;
     while (true) {
@@ -54,11 +54,11 @@ inline bool isValidEmail(const std::string& email) {
  * @param phone The phone number to check.
  * @return true if the phone number is valid, false otherwise.
  */
-inline bool isValidPhone(const std::string_view phone) {
+constexpr bool isValidPhone(const std::string_view phone) {
     if (phone.length() != 11) return false;
     if (phone[0] != '1') return false;
     if (phone[1] < '3' || phone[1] > '9') return false;
-    return std::ranges::all_of(phone, [](const char c) -> bool { return std::isdigit(c); });
+    return std::ranges::all_of(phone, [](const char c) -> bool { return '0' <= c && c <= '9'; });
 };
 
 /**
@@ -71,12 +71,12 @@ inline bool isValidPhone(const std::string_view phone) {
 inline std::string makeButton(const std::string_view text, const bool isFocused, const bool isActive = true) {
     using namespace Constants::ANSIEscapes;
 
-    std::string_view color = Reset;
+    std::string_view color = "<0>";
     if (!isActive) {
-        color = ColorLightGray;
+        color = "<37>";
     }
     else if (isFocused) {
-        color = ColorGreen;
+        color = "<32>";
     }
-    return std::format("{}{}{}", color, text, Reset);
+    return std::format("{}{}</>", color, text);
 }

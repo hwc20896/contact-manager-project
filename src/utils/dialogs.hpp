@@ -14,9 +14,14 @@
 
 namespace DialogTemplate {
     /**
-     * @brief Common alert template.
+     * @brief Common styling template.
      */
-    inline constexpr std::string_view CommonAlertTemplate = "{}{}{}";
+    inline constexpr std::string_view CommonStylingTemplate = "{}{}{}";
+
+    /**
+     * @brief Common alert template. Wrapped in red color.
+     */
+    inline constexpr std::string_view CommonAlertTemplate = "<31>{}</>";
 
     /**
      * @brief Width of the dialog box.
@@ -31,7 +36,7 @@ namespace DialogTemplate {
      */
     inline std::string repeat(const std::string_view unit, const int times) {
         std::string out;
-        out.reserve(unit.size() * static_cast<std::size_t>(times));
+        out.reserve(unit.size() * times);
         for (int i = 0; i < times; ++i) {
             out += unit;
         }
@@ -46,7 +51,7 @@ namespace DialogTemplate {
      */
     inline std::string boxLine(const std::string_view plain, const std::string_view styled) {
         const int pad = std::max(0, BoxWidth - Text::displayWidth(plain));
-        return std::format("│ {}{} │", styled, std::string(static_cast<std::size_t>(pad), ' '));
+        return std::format("│ {}{} │", styled, std::string(pad, ' '));
     }
 
     /**

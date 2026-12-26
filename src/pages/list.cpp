@@ -12,21 +12,21 @@
 #include <charconv>
 
 namespace {
-    inline constexpr std::string_view TitleOfTitle = "{:<22}\033[1mWELCOME TO THE CONTACT MANAGER.\033[0m\n";
-    inline constexpr std::string_view Title = "{:<22}\033[1mCurrent Contact List\033[0m ({:>2} items)\n";
-    inline constexpr std::string_view Header = "| {:<8} | {:<30} | {:<11} | {:<20} |";
+    inline constexpr std::string_view TitleOfTitle = "{:<22}<1>WELCOME TO THE CONTACT MANAGER.</>\n";
+    inline constexpr std::string_view Title = "{:<22}<1>Current Contact List</> ({:>2} items)\n";
+    inline constexpr std::string_view Header = "│ {:<8} │ {:<30} │ {:<11} │ {:<20} │";
     inline constexpr std::string_view TopBar = "╭──────────┬────────────────────────────────┬─────────────┬──────────────────────╮";
     inline constexpr std::string_view HorizontalBar = "├──────────┼────────────────────────────────┼─────────────┼──────────────────────┤";
     inline constexpr std::string_view BottomBar = "╰──────────┴────────────────────────────────┴─────────────┴──────────────────────╯";
-    inline constexpr std::string_view SelectedData = "| \033[32m({:04}) >\033[0m | \033[32m{}\033[0m | \033[32m{}\033[0m | \033[32m{}\033[0m |";
-    inline constexpr std::string_view UnselectedData = "| ({:04}) · | {} | {} | {} |";
+    inline constexpr std::string_view SelectedData = "│ (<32>{:04}</>) <32>></> │ <33>{}</> │ <33>{}</> │ <33>{}</> │";
+    inline constexpr std::string_view UnselectedData = "│ ({:04}) · │ {} │ {} │ {} │";
 
     inline constexpr std::string_view PageModel = "{:<21}Page ({:<2} / {:>2})   {}   {}\n";
-    inline constexpr std::string_view PageModelSelected = "{:<21}\033[32mPage ({:<2} / {:>2})\033[0m   {} \033[32m-\033[0m {}\n";
-    inline constexpr std::string_view SearchBy = "Search (by \033[34m{:s}\033[0m)";
-    inline constexpr std::string_view SearchBySelected = "\033[32mSearch (by \033[34m{:s}\033[32m)\033[0m";
-    inline constexpr std::string_view SearchDisplayer = "{:<14}{:<17} : [ {:<30} ]\n";
-    inline constexpr std::string_view SearchDisplayerSelected = "{:<14}{:<17} : [ \033[32m{:<30}\033[0m ]\n";
+    inline constexpr std::string_view PageModelSelected = "{:<21}<32>Page ({:<2} / {:>2})</>   {} <32>-</> {}\n";
+    inline constexpr std::string_view SearchBy = "Search (by <36>{:s}</>)";
+    inline constexpr std::string_view SearchBySelected = "<32>Search </>(<32>by <36>{:s}</></>)";
+    inline constexpr std::string_view SearchDisplayer = "{:<14}{:<17} : [ {} ]\n";
+    inline constexpr std::string_view SearchDisplayerSelected = "{:<14}{:<17} : [ <32>{}</> ]\n";
     inline constexpr std::string_view OperationHints = "{:<14}[Enter] Select   [+] Insert New   [Esc] Quit";
     inline constexpr std::string_view OperationHintsSelected = "{:<14}[Enter] Edit Filter   [ < / > ] Switch Field   [Esc] Quit";
 
@@ -66,20 +66,20 @@ namespace Pages {
             const int hintWidth = static_cast<int>(hint.size());
             const int leftPad = std::max(0, (TableBodyWidth - hintWidth) / 2);
             const int rightPad = std::max(0, TableBodyWidth - hintWidth - leftPad);
-            terminal.println("| {}\033[90m{}\033[0m{} |",
+            terminal.println("| {}<90>{}</>{} |",
                 std::string(leftPad, ' '),
                 hint,
                 std::string(rightPad, ' ')
             );
         }
         else {
-            for (int i = first; i < last; ++i) {
+            for (int i = first; i < last; i++) {
                 const auto& [recordId, contact] = rows[i];
                 const bool selected = i == pointerPos_;
 
-                const std::string name  = Text::padRight(contact.name,  ColumnPadding::Name);
-                const std::string phone = Text::padRight(contact.phone, ColumnPadding::Phone);
-                const std::string group = Text::padRight(contact.group, ColumnPadding::Group);
+                const std::string name  = Text::sanitizeForDisplay(Text::padRight(contact.name,  ColumnPadding::Name));
+                const std::string phone = Text::sanitizeForDisplay(Text::padRight(contact.phone, ColumnPadding::Phone));
+                const std::string group = Text::sanitizeForDisplay(Text::padRight(contact.group, ColumnPadding::Group));
 
                 if (selected)
                     terminal.println(SelectedData, recordId, name, phone, group);
@@ -107,9 +107,10 @@ namespace Pages {
             terminal.println(PageModel, "", pageNumber, pageTotal, prevPageText, nextPageText);
 
         searchRow_ = terminal.row();
+        const std::string filterDisplay = Text::padRightStyled(Text::sanitizeForDisplay(filter_), 30);
         pointerPos_ == visible + 1 ? terminal.println(SearchDisplayerSelected, "",
-            std::format(SearchBySelected, searchByText), filter_
-        ) : terminal.println(SearchDisplayer, "", std::format(SearchBy, searchByText), filter_);
+            std::format(SearchBySelected, searchByText), filterDisplay
+        ) : terminal.println(SearchDisplayer, "", std::format(SearchBy, searchByText), filterDisplay);
 
         pointerPos_ == visible + 1
             ? terminal.println(OperationHintsSelected, "")
@@ -120,7 +121,7 @@ namespace Pages {
         }
     }
 
-    std::optional<NavRequest> ListPage::handleInput(const Key& keyPress, ContactManager& contactManager, Terminal& terminal) {
+    std::optional<NavRequest> ListPage::handleInput(const Key keyPress, ContactManager& contactManager, Terminal& terminal) {
         const auto rows = filteredRows(contactManager);
         const int visible = static_cast<int>(rows.size());
         const int lastPage = visible == 0 ? 0 : (visible - 1) / ListPageSize;
@@ -129,123 +130,120 @@ namespace Pages {
         const int pageLast = std::min(pageFirst + ListPageSize, visible) - 1;
 
         switch (keyPress) {
-        case Key::Plus: {
-            if (contactManager.isContactListFull()) {
-                message_ = std::format(
-                    DialogTemplate::CommonAlertTemplate,
-                    Constants::ANSIEscapes::ColorRed,
-                    FullListAlert,
-                    Constants::ANSIEscapes::Reset
-                );
-                terminal.bell();
-                break;
+            case Key::Plus: {
+                if (contactManager.isContactListFull()) {
+                    message_ = std::format(
+                        DialogTemplate::CommonAlertTemplate,
+                        FullListAlert
+                    );
+                    terminal.bell();
+                    break;
+                }
+                return NavRequest(Constants::Menu::Insert);
             }
-            return NavRequest{Constants::Menu::Insert};
-        }
-        case Key::Escape: {
-            return NavRequest(std::nullopt);
-        }
-        default:
-            break;
+            case Key::Escape: {
+                return NavRequest(std::nullopt);
+            }
+            default:
+                break;
         }
 
         switch (keyPress) {
-        case Key::Up: {
-            if (pointerPos_ == 0 || pointerPos_ == pageFirst) {
-                terminal.bell();
+            case Key::Up: {
+                if (pointerPos_ == 0 || pointerPos_ == pageFirst) {
+                    terminal.bell();
+                }
+                else if (pointerPos_ == visible) {
+                    pointerPos_ = pageLast;  //  page row -> bottom of the current page
+                }
+                else {
+                    //  search row -> page row
+                    //  or other situations
+                    --pointerPos_;
+                }
+                break;
             }
-            else if (pointerPos_ == visible + 1) {
-                --pointerPos_;  //  search row -> page row
+            case Key::Down: {
+                if (pointerPos_ == visible + 1) {
+                    terminal.bell();
+                }
+                else if (pointerPos_ == visible) {
+                    pointerPos_ = visible + 1;  //  page row -> search row
+                }
+                else if (pointerPos_ == pageLast) {
+                    pointerPos_ = visible;  //  bottom of the current page -> page row
+                }
+                else {
+                    pointerPos_++;
+                }
+                break;
             }
-            else if (pointerPos_ == visible) {
-                pointerPos_ = pageLast;  //  page row -> bottom of the current page
+            case Key::Home: {
+                currentPage_ = 0;
+                pointerPos_ = 0;
+                break;
             }
-            else {
-                --pointerPos_;
+            case Key::End: {
+                currentPage_ = lastPage;
+                pointerPos_ = visible == 0 ? 0 : visible - 1;
+                break;
             }
-            break;
-        }
-        case Key::Down: {
-            if (pointerPos_ == visible + 1) {
-                terminal.bell();
+            case Key::Left:
+            case Key::Right: {
+                if (pointerPos_ == visible) {
+                    const int target = std::clamp(currentPage + (keyPress == Key::Right ? 1 : -1), 0, lastPage);
+                    if (target == currentPage) {
+                        terminal.bell();
+                        break;
+                    }
+                    currentPage_ = target;
+                }
+                else if (pointerPos_ == visible + 1) {
+                    int target = std::to_underlying(searchBy_);
+                    keyPress == Key::Left ? target-- : target++;
+                    searchBy_ = static_cast<SearchField>(std::clamp(target, 0, 2));
+                    //  The match set changes with the field, so keep the focus on the search row.
+                    const int newVisible = static_cast<int>(filteredRows(contactManager).size());
+                    const int newLastPage = newVisible == 0 ? 0 : (newVisible - 1) / ListPageSize;
+                    currentPage_ = std::clamp(currentPage, 0, newLastPage);
+                    pointerPos_ = newVisible + 1;
+                }
+                else {
+                    terminal.bell();
+                }
+                break;
             }
-            else if (pointerPos_ == visible) {
-                pointerPos_ = visible + 1;  //  page row -> search row
+            case Key::Enter: {
+                if (pointerPos_ == visible + 1) {
+                    editFilter(terminal);
+                    break;
+                }
+                if (pointerPos_ == visible) {
+                    terminal.bell();
+                    break;
+                }
+                return NavRequest{Constants::Menu::Detail, "", "", rows[pointerPos_].id};
             }
-            else if (pointerPos_ == pageLast) {
-                pointerPos_ = visible;  //  bottom of the current page -> page row
-            }
-            else {
-                ++pointerPos_;
-            }
-            break;
-        }
-        case Key::Home: {
-            currentPage_ = 0;
-            pointerPos_ = 0;
-            break;
-        }
-        case Key::End: {
-            currentPage_ = lastPage;
-            pointerPos_ = visible == 0 ? 0 : visible - 1;
-            break;
-        }
-        case Key::Left:
-        case Key::Right: {
-            if (pointerPos_ == visible) {
-                const int target = std::clamp(currentPage + (keyPress == Key::Right ? 1 : -1), 0, lastPage);
+            case Key::PageUp:
+            case Key::PageDown: {
+                const int target = std::clamp(currentPage + (keyPress == Key::PageDown ? 1 : -1), 0, lastPage);
                 if (target == currentPage) {
                     terminal.bell();
                     break;
                 }
+                const int offset = std::clamp(pointerPos_ - pageFirst, 0, ListPageSize - 1);
                 currentPage_ = target;
-            }
-            else if (pointerPos_ == visible + 1) {
-                int target = std::to_underlying(searchBy_);
-                keyPress == Key::Left ? target-- : target++;
-                searchBy_ = static_cast<SearchField>(std::clamp(target, 0, 2));
-                //  The match set changes with the field, so keep the focus on the search row.
-                const int newVisible = static_cast<int>(filteredRows(contactManager).size());
-                const int newLastPage = newVisible == 0 ? 0 : (newVisible - 1) / ListPageSize;
-                currentPage_ = std::clamp(currentPage, 0, newLastPage);
-                pointerPos_ = newVisible + 1;
-            }
-            else {
-                terminal.bell();
-            }
-            break;
-        }
-        case Key::Enter: {
-            if (pointerPos_ == visible + 1) {
-                editFilter(terminal);
+                if (pointerPos_ < visible) {
+                    //  Keep the row offset inside the new page, clamped to its last row.
+                    const int newFirst = target * ListPageSize;
+                    const int newLast = std::min(newFirst + ListPageSize, visible) - 1;
+                    pointerPos_ = std::min(newFirst + offset, newLast);
+                }
+                //  The page row and the search row keep the focus across page changes.
                 break;
             }
-            if (pointerPos_ == visible) {
-                terminal.bell();
+            default:
                 break;
-            }
-            return NavRequest{Constants::Menu::Detail, "", "", rows[pointerPos_].id};
-        }
-        case Key::PageUp:
-        case Key::PageDown: {
-            const int target = std::clamp(currentPage + (keyPress == Key::PageDown ? 1 : -1), 0, lastPage);
-            if (target == currentPage) {
-                terminal.bell();
-                break;
-            }
-            const int offset = std::clamp(pointerPos_ - pageFirst, 0, ListPageSize - 1);
-            currentPage_ = target;
-            if (pointerPos_ < visible) {
-                //  Keep the row offset inside the new page, clamped to its last row.
-                const int newFirst = target * ListPageSize;
-                const int newLast = std::min(newFirst + ListPageSize, visible) - 1;
-                pointerPos_ = std::min(newFirst + offset, newLast);
-            }
-            //  The page row and the search row keep the focus across page changes.
-            break;
-        }
-        default:
-            break;
         }
         return std::nullopt;
     }
@@ -265,9 +263,9 @@ namespace Pages {
           :                                   "ID";
 
         if (const auto updated = terminal.readLine(searchRow_,
-        std::format("          Search (by {})", fieldName), filter_)
+        std::format("          Search (by <36>{}</>)", fieldName), filter_)
         ) {
-            filter_ = *updated;
+            filter_ = updated.value();
             //  The match set changed, reset the pointer to the first row.
             pointerPos_ = 0;
             currentPage_ = 0;
@@ -280,15 +278,15 @@ namespace Pages {
             return contactManager.getAllContactsStartingWith();
         }
         switch (searchBy_) {
-        case SearchField::Name: {
-            return contactManager.getAllContactsStartingWith(filter_);
-        }
-        case SearchField::Phone: {
-            return contactManager.getAllContactsPhoneStartsWith(filter_);
-        }
-        case SearchField::Index: {
-            break;
-        }
+            case SearchField::Name: {
+                return contactManager.getAllContactsStartingWith(filter_);
+            }
+            case SearchField::Phone: {
+                return contactManager.getAllContactsPhoneStartsWith(filter_);
+            }
+            case SearchField::Index: {
+                break;
+            }
         }
 
         int prefix = 0;

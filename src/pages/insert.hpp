@@ -9,6 +9,7 @@
 #include "common/contact.hpp"
 
 #include <tuple>
+#include <vector>
 
 namespace Pages {
     /**
@@ -40,7 +41,7 @@ namespace Pages {
              * @param terminal The terminal.
              * @return `std::optional<NavRequest>` The navigation request.
              */
-            std::optional<NavRequest> handleInput(const Key& key, ContactManager& contactManager, Terminal& terminal) override;
+            std::optional<NavRequest> handleInput(Key key, ContactManager& contactManager, Terminal& terminal) override;
 
             /**
              * @brief Handle page enter event.
@@ -53,6 +54,17 @@ namespace Pages {
             std::optional<NavRequest> handleSelection(ContactManager& contactManager, Terminal& terminal);
             static std::tuple<std::string_view, std::string_view> getErrorMessage(ContactError error);
 
+            enum class FieldState {
+                Default,
+                Selected,
+                Error,
+                SelectedError
+            };
+
+            static void displayRow(Terminal& terminal, std::string_view label, const std::string& value, FieldState state = FieldState::Default);
+            [[nodiscard]] bool rowHasError(std::size_t row) const;
+            void clearErrors();
+
             NavRequest cancel();
             void editField(Terminal& terminal);
 
@@ -62,5 +74,6 @@ namespace Pages {
 
             int editingId_ = 0;  ///<  0 = insert mode; otherwise the id of the contact being edited.
             Contact draftContact_;
+            std::vector<ContactError> errors_;
     };
 }

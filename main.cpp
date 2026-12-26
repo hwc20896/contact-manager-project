@@ -16,9 +16,9 @@ int main() {
     std::freopen("debug.log", "w", stderr);
     Logger::instance().setLogLevel(
 #ifdef DEBUG_MODE
-        LogLevel::DEBUG
+        LogLevel::Debug
 #else
-        LogLevel::INFO
+        LogLevel::Info
 #endif
     );
     Displayer("contacts.csv").run();

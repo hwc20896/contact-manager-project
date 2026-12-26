@@ -4,13 +4,18 @@ graph TD
     list(("List Page")):::pages
     detail(("Detail Page")):::pages
     insert(("Insert Page")):::pages
+    edit(("Insert Page<br/>(Edit mode)")):::pages
 
     entry --> list
-    list -->|OnContactSelect| detail
-    detail --> |delete / return| list
-    list --> |Insert New| insert
-    insert --> |save / return| list
-    list --> |OnQuit| quit
+    list -->|Select contact| detail
+    list -->|"Insert New (+)"| insert
+    insert -->|Save| list
+    insert -->|Cancel / Esc| list
+    detail -->|Edit| edit
+    edit -->|Save| detail
+    edit -->|Cancel / Esc| detail
+    detail -->|Delete / Back| list
+    list -->|"OnQuit (Esc)"| quit
 
     classDef pages fill:#ffa000,stroke:#000,stroke-width:1px
     classDef events fill:#fff,stroke:#000,stroke-width:1px

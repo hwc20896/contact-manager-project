@@ -28,6 +28,7 @@ class Displayer final {
         explicit Displayer(const fs::path& csvPath);
         ~Displayer();
 
+        //  Since this class owns an instance of std::unique_ptr, it cannot be copied or assigned.
         Displayer(const Displayer&) = delete;
         Displayer& operator=(const Displayer&) = delete;
 

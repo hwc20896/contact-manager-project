@@ -55,7 +55,7 @@ int main() {
     const auto drawUI = [&] {
         std::print("\033[H\033[JInsert a contact.\nInstruction: Required Field; [Optional Field]\n\n");
         for (int i = 0; i < std::ssize(fields); ++i) {
-            std::string displayVal = input[i].empty() ? "<empty>" : input[i];
+            std::string displayVal = input[i].empty() ? "(empty)" : input[i];
             std::println("    {:<15} {} {}",
                 fields[i],
                 (i == choice ? "\033[32m>\033[0m" : "·"),

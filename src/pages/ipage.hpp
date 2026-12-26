@@ -38,7 +38,7 @@ namespace Pages {
              * @return The navigation request.
              */
             virtual std::optional<NavRequest> handleInput(
-                const Key& keyPress,
+                Key keyPress,
                 ContactManager& contactManager,
                 Terminal& terminal
             ) = 0;

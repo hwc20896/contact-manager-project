@@ -18,8 +18,27 @@ namespace Pages {
         public:
             ~ListPage() override = default;
 
+            /**
+             * @brief Render the page.
+             * @param contactManager The contact manager.
+             * @param terminal The terminal.
+             */
             void render(const ContactManager& contactManager, Terminal& terminal) override;
-            std::optional<NavRequest> handleInput(const Key& keyPress, ContactManager& contactManager, Terminal& terminal) override;
+
+            /**
+             * @brief Handle the input.
+             * @param keyPress The key press.
+             * @param contactManager The contact manager.
+             * @param terminal The terminal.
+             * @return The navigation request.
+             */
+            std::optional<NavRequest> handleInput(Key keyPress, ContactManager& contactManager, Terminal& terminal) override;
+
+            /**
+             * @brief Handle the enter key press.
+             * @param message The message to display.
+             * @param color The color of the message.
+             */
             void onEnter(std::string_view message, std::string_view color) override;
 
         private:

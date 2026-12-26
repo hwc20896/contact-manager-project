@@ -20,16 +20,14 @@ void Displayer::run() {
         terminal_.clearAll();
         currentPage_->render(*contactManager_, terminal_);
 
-        terminal_.waitForKey();
-
-        const Key keyPress = terminal_.readKey();
+        const Key keyPress = terminal_.waitForKey();
         const auto nav = currentPage_->handleInput(keyPress, *contactManager_, terminal_);
 
         //  We don't need to switch page
         if (!nav) continue;
         //  The user decides to exit
         if (!nav->target) {
-            Logger::instance().log(LogLevel::INFO,"Quitting...");
+            Logger::instance().log(LogLevel::Info,"Quitting...");
             break;
         }
         this->navigateTo(nav->target.value(), nav->message, nav->color, nav->subjectID);
@@ -40,15 +38,15 @@ void Displayer::navigateTo(const Constants::Menu menu, const std::string_view me
     currentMenu_ = menu;
     switch (menu) {
         case Constants::Menu::Insert: {
-            Logger::instance().log(LogLevel::INFO, "Navigating to Insert...");
+            Logger::instance().log(LogLevel::Info, "Navigating to Insert...");
             currentPage_ = std::make_unique<Pages::InsertPage>();
             break;
         }
         case Constants::Menu::Edit: {
-            Logger::instance().log(LogLevel::INFO, "Navigating to Edit...");
+            Logger::instance().log(LogLevel::Info, "Navigating to Edit...");
             const auto target = contactManager_->getContactVerbose(subjectID);
             if (!target) {
-                Logger::instance().log(LogLevel::WARNING, "Contact {} not found; returning to the list.", subjectID);
+                Logger::instance().log(LogLevel::Warn, "Contact {} not found; returning to the list.", subjectID);
                 currentMenu_ = Constants::Menu::List;
                 currentPage_ = std::make_unique<Pages::ListPage>();
                 break;
@@ -59,12 +57,12 @@ void Displayer::navigateTo(const Constants::Menu menu, const std::string_view me
             break;
         }
         case Constants::Menu::List: {
-            Logger::instance().log(LogLevel::INFO, "Navigating to List...");
+            Logger::instance().log(LogLevel::Info, "Navigating to List...");
             currentPage_ = std::make_unique<Pages::ListPage>();
             break;
         }
         case Constants::Menu::Detail: {
-            Logger::instance().log(LogLevel::INFO, "Navigating to Detail...");
+            Logger::instance().log(LogLevel::Info, "Navigating to Detail...");
             currentPage_ = std::make_unique<Pages::DetailPage>(subjectID);
             break;
         }

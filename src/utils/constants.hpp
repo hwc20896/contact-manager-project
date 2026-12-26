@@ -6,6 +6,7 @@
 
 #include <regex>
 #include <string_view>
+#include <array>
 
 namespace Constants {
     namespace Regex {
@@ -42,26 +43,46 @@ namespace Constants {
          * @brief Resets the terminal to its default settings.
          */
         inline constexpr std::string_view Reset = "\033[0m";
+
         /**
          * @brief Sets the text color to red.
          */
         inline constexpr std::string_view ColorRed = "\033[31m";
+
         /**
          * @brief Sets the text color to green.
          */
         inline constexpr std::string_view ColorGreen = "\033[32m";
+
         /**
          * @brief Sets the text color to yellow.
          */
         inline constexpr std::string_view ColorYellow = "\033[33m";
+
         /**
          * @brief Sets the text color to blue.
          */
         inline constexpr std::string_view ColorBlue = "\033[34m";
+
+        /**
+         * @brief Sets the text color to cyan.
+         */
+        inline constexpr std::string_view ColorCyan = "\033[36m";
+
         /**
          * @brief Sets the text color to light gray.
          */
-        inline constexpr std::string_view ColorLightGray = "\033[37m";
+        inline constexpr std::string_view ColorLightGray = "\033[90m";
+
+        /**
+         * @brief Sets the text color to bright magenta.
+         */
+        inline constexpr std::string_view ColorBrightMagenta = "\033[95m";
+
+        /**
+         * @brief Sets the text color to bright cyan.
+         */
+        inline constexpr std::string_view ColorBrightCyan = "\033[96m";
 
         /**
          * @brief Clears the screen and moves the cursor to the top-left corner.

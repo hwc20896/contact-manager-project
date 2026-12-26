@@ -3,13 +3,22 @@
 #include "contact-manager.hpp"
 #include "utils/functions.hpp"
 
-std::expected<void, ContactError> Contact::validate() const {
-    if (name.empty()) {
-        return std::unexpected(ContactError::EMPTY_NAME);
+std::expected<void, std::vector<ContactError>> Contact::validate() const {
+    std::vector<ContactError> errors;
+
+    if (trim(name).empty()) {
+        errors.push_back(ContactError::NameEmpty);
     }
 
-    if (group.empty()) {
-        return std::unexpected(ContactError::EMPTY_GROUP);
+    if (trim(phone).empty()) {
+        errors.push_back(ContactError::PhoneNumberEmpty);
+    }
+    else if (!isValidPhone(phone)) {
+        errors.push_back(ContactError::PhoneNumberInvalid);
+    }
+
+    if (trim(group).empty()) {
+        errors.push_back(ContactError::GroupEmpty);
     }
 
     if (name.contains(Delimiter) ||
@@ -19,15 +28,16 @@ std::expected<void, ContactError> Contact::validate() const {
         note.contains(Delimiter) ||
         phone.contains(Delimiter)
     ) {
-        return std::unexpected(ContactError::MALFORMED_RECORD);
+        errors.push_back(ContactError::RecordMalformed);
     }
 
-    if (!phone.empty() && !isValidPhone(phone)) {
-        return std::unexpected(ContactError::INVALID_PHONE_NUMBER);
+    const auto trimmedEmail = trim(email);
+    if (!trimmedEmail.empty() && !std::regex_match(trimmedEmail.data(), Constants::Regex::ValidEmail)) {
+        errors.push_back(ContactError::EmailInvalid);
     }
 
-    if (!email.empty() && !std::regex_match(email, Constants::Regex::ValidEmail)) {
-        return std::unexpected(ContactError::INVALID_EMAIL);
+    if (!errors.empty()) {
+        return std::unexpected(errors);
     }
 
     return {};
@@ -37,7 +47,7 @@ std::expected<Contact, ContactError> Contact::fromRecord(const std::string& reco
     const auto fields = splitRecord(record);
 
     if (fields.size() < Constants::FieldCount::Required || fields.size() > Constants::FieldCount::Maximum) {
-        return std::unexpected(ContactError::MALFORMED_RECORD);
+        return std::unexpected(ContactError::RecordMalformed);
     }
 
     Contact contact{fields[0], fields[1], fields[2]};
@@ -47,7 +57,7 @@ std::expected<Contact, ContactError> Contact::fromRecord(const std::string& reco
     if (fields.size() > 5) contact.note = fields[5];
 
     if (const auto result = contact.validate(); !result) {
-        return std::unexpected(result.error());
+        return std::unexpected(result.error().front());
     }
     return contact;
 }

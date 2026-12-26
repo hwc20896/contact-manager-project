@@ -35,7 +35,7 @@ namespace Pages {
              * @param terminal The terminal.
              * @return The navigation request.
              */
-            std::optional<NavRequest> handleInput(const Key& keyPress, ContactManager& contactManager, Terminal& terminal) override;
+            std::optional<NavRequest> handleInput(Key keyPress, ContactManager& contactManager, Terminal& terminal) override;
 
             /**
              * @brief Handles the enter event on the detail page.
